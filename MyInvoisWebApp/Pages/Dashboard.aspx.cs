@@ -1,11 +1,13 @@
-﻿using System;
+﻿using MyInvoisWebApp.Models;
+using MyInvoisWebApp.Services;
+using Newtonsoft.Json;
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
 using System.Web.UI;
-using Newtonsoft.Json;
-using MyInvoisWebApp.Services;
-using MyInvoisWebApp.Models;
+using System.Web.UI.WebControls;
 
 namespace MyInvoisWebApp
 {
@@ -25,6 +27,15 @@ namespace MyInvoisWebApp
 
                 _apiService = new MyInvoisApiService(Session["AccessToken"]?.ToString());
                 DisplayUserInfo();
+
+                // Set default dates for search
+                txtIssueDate.Text = DateTime.Now.ToString("yyyy-MM-dd");
+                txtIssueTime.Text = DateTime.Now.ToString("HH:mm");
+                txtFromDate.Text = DateTime.Now.AddDays(-30).ToString("yyyy-MM-dd");
+                txtToDate.Text = DateTime.Now.ToString("yyyy-MM-dd");
+
+                // Load recent submissions
+                LoadRecentSubmissions();
             }
             else
             {
@@ -318,6 +329,14 @@ namespace MyInvoisWebApp
         // Generate JSON from form data
         private string GenerateDocumentJson()
         {
+            decimal quantity = decimal.Parse(string.IsNullOrEmpty(txtItemQty1.Text) ? "1" : txtItemQty1.Text);
+            decimal unitPrice = decimal.Parse(string.IsNullOrEmpty(txtUnitPrice1.Text) ? "0" : txtUnitPrice1.Text);
+            decimal taxRate = decimal.Parse(string.IsNullOrEmpty(txtTaxRate1.Text) ? "0" : txtTaxRate1.Text);
+
+            decimal lineTotal = quantity * unitPrice;
+            decimal taxAmount = lineTotal * (taxRate / 100);
+            decimal totalAmount = lineTotal + taxAmount;
+
             var document = new
             {
                 documents = new[]
@@ -326,34 +345,70 @@ namespace MyInvoisWebApp
             {
                 id = txtDocumentId.Text.Trim(),
                 issueDateTime = $"{txtIssueDate.Text}T{txtIssueTime.Text}:00Z",
+                dueDate = string.IsNullOrEmpty(txtDueDate.Text) ? null : $"{txtDueDate.Text}T00:00:00Z",
+                invoiceType = ddlInvoiceType.SelectedValue,
                 documentType = ddlDocumentType.SelectedValue,
+                documentTypeVersion = "1.0", // Required by MyInvois
                 currency = ddlCurrency.SelectedValue,
+                currencyRate = string.IsNullOrEmpty(txtCurrencyRate.Text) ? null : (decimal?)decimal.Parse(txtCurrencyRate.Text),
+                
+                // Seller Information
                 seller = new
                 {
                     name = txtSellerName.Text.Trim(),
-                    tin = txtSellerTIN.Text.Trim()
+                    tin = txtSellerTIN.Text.Trim(),
+                    address = new
+                    {
+                        street = txtSellerStreet.Text.Trim(),
+                        city = txtSellerCity.Text.Trim(),
+                        country = ddlSellerCountry.SelectedValue
+                    }
                 },
+                
+                // Buyer Information  
                 buyer = new
                 {
                     name = txtBuyerName.Text.Trim(),
-                    tin = txtBuyerTIN.Text.Trim()
+                    tin = txtBuyerTIN.Text.Trim(),
+                    address = new
+                    {
+                        street = txtBuyerStreet.Text.Trim(),
+                        city = txtBuyerCity.Text.Trim(),
+                        country = ddlBuyerCountry.SelectedValue
+                    }
                 },
+                
+                // Line Items
                 lines = new[]
                 {
                     new
                     {
                         description = txtItemDesc1.Text.Trim(),
-                        quantity = decimal.Parse(txtItemQty1.Text),
-                        unitPrice = decimal.Parse(txtUnitPrice1.Text),
-                        totalAmount = decimal.Parse(txtItemQty1.Text) * decimal.Parse(txtUnitPrice1.Text)
+                        quantity = quantity,
+                        unitPrice = unitPrice,
+                        taxCategory = ddlTaxCategory1.SelectedValue,
+                        taxRate = taxRate,
+                        taxAmount = taxAmount,
+                        totalAmount = lineTotal
                     }
                 },
-                totalAmount = decimal.Parse(txtItemQty1.Text) * decimal.Parse(txtUnitPrice1.Text)
+                
+                // Payment Information
+                payment = new
+                {
+                    method = ddlPaymentMethod.SelectedValue,
+                    terms = txtPaymentTerms.Text.Trim()
+                },
+                
+                // Totals
+                totalAmount = totalAmount,
+                taxAmount = taxAmount,
+                netAmount = lineTotal
             }
         }
             };
 
-            return Newtonsoft.Json.JsonConvert.SerializeObject(document, Newtonsoft.Json.Formatting.Indented);
+            return Newtonsoft.Json.JsonConvert.SerializeObject(document);
         }
 
         // Validate form data
@@ -393,6 +448,264 @@ namespace MyInvoisWebApp
             {
                 return json; // Return as-is if not valid JSON
             }
+        }
+        // Page Load - Initialize status check
+        
+
+        // Quick Status Check
+        protected async void btnQuickStatus_Click(object sender, EventArgs e)
+        {
+            try
+            {
+                var submissionId = txtSubmissionId.Text.Trim();
+                if (string.IsNullOrEmpty(submissionId))
+                {
+                    ShowMessage("Please enter a Submission ID", false);
+                    return;
+                }
+
+                await CheckDocumentStatus(submissionId);
+            }
+            catch (Exception ex)
+            {
+                ShowMessage($"Status check failed: {ex.Message}", false);
+            }
+        }
+
+        // Use Last Submission
+        protected void btnUseLastSubmission_Click(object sender, EventArgs e)
+        {
+            var lastSubmissionId = Session["LastSubmissionId"]?.ToString();
+            if (!string.IsNullOrEmpty(lastSubmissionId))
+            {
+                txtSubmissionId.Text = lastSubmissionId;
+                ShowMessage("Last submission ID loaded", true);
+            }
+            else
+            {
+                ShowMessage("No recent submission found", false);
+            }
+        }
+
+        // Advanced Search
+        protected async void btnAdvancedSearch_Click(object sender, EventArgs e)
+        {
+            try
+            {
+                var documentId = txtSearchDocId.Text.Trim();
+                var fromDate = txtFromDate.Text;
+                var toDate = txtToDate.Text;
+
+                // This would call a search endpoint if available
+                // For now, we'll show a message
+                ShowMessage("Advanced search functionality would be implemented here", true);
+
+                // If we have a document ID, try to get its status
+                if (!string.IsNullOrEmpty(documentId))
+                {
+                    // Note: This might require a different endpoint to search by document ID
+                    ShowMessage($"Searching for document: {documentId}", true);
+                }
+            }
+            catch (Exception ex)
+            {
+                ShowMessage($"Search failed: {ex.Message}", false);
+            }
+        }
+
+        // Check Document Status
+        private async Task CheckDocumentStatus(string submissionId)
+        {
+            try
+            {
+                var statusResult = await _apiService.GetDocumentStatusAsync(submissionId);
+                txtStatusResponse.Text = FormatJson(statusResult);
+
+                // Parse and display status summary
+                DisplayStatusSummary(statusResult, submissionId);
+
+                // Add to recent submissions tracking
+                UpdateRecentSubmission(submissionId, statusResult);
+
+                ShowMessage($"Status retrieved for Submission ID: {submissionId}", true);
+            }
+            catch (Exception ex)
+            {
+                txtStatusResponse.Text = $"Error checking status: {ex.Message}";
+                ShowMessage($"Status check failed: {ex.Message}", false);
+            }
+        }
+
+        // Display Status Summary
+        private void DisplayStatusSummary(string statusJson, string submissionId)
+        {
+            try
+            {
+                var statusObj = Newtonsoft.Json.Linq.JObject.Parse(statusJson);
+
+                // Show summary panel
+                statusSummary.Visible = true;
+
+                lblStatusSubmissionId.Text = submissionId;
+                lblStatusDocId.Text = statusObj["documentId"]?.ToString() ?? "N/A";
+                lblStatusUUID.Text = statusObj["uuid"]?.ToString() ?? "N/A";
+
+                var status = statusObj["status"]?.ToString() ?? "Unknown";
+                lblStatus.Text = status;
+
+                // Color code the status
+                switch (status.ToLower())
+                {
+                    case "submitted":
+                    case "processed":
+                        lblStatus.Style["color"] = "#28a745";
+                        break;
+                    case "pending":
+                    case "processing":
+                        lblStatus.Style["color"] = "#ffc107";
+                        break;
+                    case "failed":
+                    case "rejected":
+                    case "cancelled":
+                        lblStatus.Style["color"] = "#dc3545";
+                        break;
+                    default:
+                        lblStatus.Style["color"] = "#6c757d";
+                        break;
+                }
+
+                lblStatusSubmitted.Text = statusObj["submittedDateTime"]?.ToString() ?? DateTime.Now.ToString();
+                lblStatusUpdated.Text = statusObj["lastUpdatedDateTime"]?.ToString() ?? DateTime.Now.ToString();
+
+                // Create timeline (mock data - adjust based on actual API response)
+                var timeline = new List<dynamic>
+        {
+            new { Status = "Submitted", Timestamp = DateTime.Now.AddMinutes(-30).ToString("yyyy-MM-dd HH:mm"), Description = "Document submitted to MyInvois" },
+            new { Status = "Processing", Timestamp = DateTime.Now.AddMinutes(-20).ToString("yyyy-MM-dd HH:mm"), Description = "Document validation in progress" },
+            new { Status = status, Timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm"), Description = "Current status" }
+        };
+
+                rptStatusTimeline.DataSource = timeline;
+                rptStatusTimeline.DataBind();
+                statusTimeline.Visible = true;
+            }
+            catch (Exception ex)
+            {
+                // If parsing fails, just show the raw JSON
+                statusSummary.Visible = false;
+                statusTimeline.Visible = false;
+            }
+        }
+
+        // Update Recent Submission
+        private void UpdateRecentSubmission(string submissionId, string statusJson)
+        {
+            try
+            {
+                var statusObj = Newtonsoft.Json.Linq.JObject.Parse(statusJson);
+                var documentId = statusObj["documentId"]?.ToString() ?? "Unknown";
+                var status = statusObj["status"]?.ToString() ?? "Unknown";
+
+                var submissions = Session["RecentSubmissions"] as List<SubmissionRecord> ?? new List<SubmissionRecord>();
+
+                // Update existing or add new
+                var existing = submissions.FirstOrDefault(s => s.SubmissionId == submissionId);
+                if (existing != null)
+                {
+                    existing.Status = status;
+                    existing.LastUpdated = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+                }
+                else
+                {
+                    submissions.Add(new SubmissionRecord
+                    {
+                        SubmissionId = submissionId,
+                        DocumentId = documentId,
+                        Status = status,
+                        SubmitDate = DateTime.Now.ToString("yyyy-MM-dd HH:mm"),
+                        LastUpdated = DateTime.Now.ToString("yyyy-MM-dd HH:mm")
+                    });
+                }
+
+                // Keep only last 20 submissions
+                if (submissions.Count > 20)
+                    submissions = submissions.Take(20).ToList();
+
+                Session["RecentSubmissions"] = submissions;
+                LoadRecentSubmissions();
+            }
+            catch
+            {
+                // Ignore errors in tracking
+            }
+        }
+
+        // Load Recent Submissions to Grid
+        private void LoadRecentSubmissions()
+        {
+            var submissions = Session["RecentSubmissions"] as List<SubmissionRecord> ?? new List<SubmissionRecord>();
+            gvRecentSubmissions.DataSource = submissions;
+            gvRecentSubmissions.DataBind();
+        }
+
+        // Grid View Row Command
+        protected async void gvRecentSubmissions_RowCommand(object sender, GridViewCommandEventArgs e)
+        {
+            if (e.CommandName == "CheckStatus")
+            {
+                var submissionId = e.CommandArgument.ToString();
+                txtSubmissionId.Text = submissionId;
+                await CheckDocumentStatus(submissionId);
+            }
+        }
+
+        // Refresh Submissions List
+        protected void btnRefreshSubmissions_Click(object sender, EventArgs e)
+        {
+            LoadRecentSubmissions();
+            ShowMessage("Submissions list refreshed", true);
+        }
+
+        // Clear History
+        protected void btnClearHistory_Click(object sender, EventArgs e)
+        {
+            Session["RecentSubmissions"] = new List<SubmissionRecord>();
+            LoadRecentSubmissions();
+            ShowMessage("History cleared", true);
+        }
+
+        // View Raw Response
+        protected void btnViewRawResponse_Click(object sender, EventArgs e)
+        {
+            // Already displayed in txtStatusResponse
+            ShowMessage("Raw response is displayed above", true);
+        }
+
+        // Download Response as JSON
+        protected void btnDownloadResponse_Click(object sender, EventArgs e)
+        {
+            if (!string.IsNullOrEmpty(txtStatusResponse.Text))
+            {
+                Response.Clear();
+                Response.ContentType = "application/json";
+                Response.AppendHeader("Content-Disposition", "attachment; filename=status_response.json");
+                Response.Write(txtStatusResponse.Text);
+                Response.End();
+            }
+            else
+            {
+                ShowMessage("No response data to download", false);
+            }
+        }
+
+        // Submission Record Class
+        public class SubmissionRecord
+        {
+            public string SubmissionId { get; set; }
+            public string DocumentId { get; set; }
+            public string Status { get; set; }
+            public string SubmitDate { get; set; }
+            public string LastUpdated { get; set; }
         }
     }
 }

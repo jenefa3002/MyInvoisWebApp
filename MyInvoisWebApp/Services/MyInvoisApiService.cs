@@ -154,5 +154,90 @@ namespace MyInvoisWebApp.Services
                 throw new Exception($"Error canceling document: {ex.Message}", ex);
             }
         }
+        // Add these methods to your existing MyInvoisApiService.cs
+
+        // Get Document by Submission ID
+        public async Task<string> GetDocumentBySubmissionIdAsync(string submissionId)
+        {
+            try
+            {
+                var response = await _httpClient.GetAsync($"api/v1.0/documents/{submissionId}");
+                var responseContent = await response.Content.ReadAsStringAsync();
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    throw new Exception($"Document retrieval failed: {response.StatusCode} - {responseContent}");
+                }
+
+                return responseContent;
+            }
+            catch (Exception ex)
+            {
+                throw new Exception($"Error getting document: {ex.Message}", ex);
+            }
+        }
+
+        // Get Document by Document ID
+        public async Task<string> GetDocumentByDocumentIdAsync(string documentId)
+        {
+            try
+            {
+                var response = await _httpClient.GetAsync($"api/v1.0/documents?documentId={documentId}");
+                var responseContent = await response.Content.ReadAsStringAsync();
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    throw new Exception($"Document retrieval failed: {response.StatusCode} - {responseContent}");
+                }
+
+                return responseContent;
+            }
+            catch (Exception ex)
+            {
+                throw new Exception($"Error getting document: {ex.Message}", ex);
+            }
+        }
+
+        // Get Documents by Date Range
+        public async Task<string> GetDocumentsByDateRangeAsync(string fromDate, string toDate)
+        {
+            try
+            {
+                var response = await _httpClient.GetAsync($"api/v1.0/documents?fromDate={fromDate}&toDate={toDate}");
+                var responseContent = await response.Content.ReadAsStringAsync();
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    throw new Exception($"Documents retrieval failed: {response.StatusCode} - {responseContent}");
+                }
+
+                return responseContent;
+            }
+            catch (Exception ex)
+            {
+                throw new Exception($"Error getting documents: {ex.Message}", ex);
+            }
+        }
+
+        // Get All Documents (with pagination)
+        public async Task<string> GetAllDocumentsAsync(int pageSize = 10, int pageNumber = 1)
+        {
+            try
+            {
+                var response = await _httpClient.GetAsync($"api/v1.0/documents?pageSize={pageSize}&pageNumber={pageNumber}");
+                var responseContent = await response.Content.ReadAsStringAsync();
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    throw new Exception($"Documents retrieval failed: {response.StatusCode} - {responseContent}");
+                }
+
+                return responseContent;
+            }
+            catch (Exception ex)
+            {
+                throw new Exception($"Error getting documents: {ex.Message}", ex);
+            }
+        }
     }
 }
